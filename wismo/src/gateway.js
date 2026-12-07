@@ -58,8 +58,12 @@ function proxy(req, res, target) {
     proxyRes.pipe(res);
   });
   proxyReq.on('error', () => {
-    res.writeHead(502, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify({ error: 'upstream_unreachable', service: strip }));
+    if (!res.headersSent) {
+      res.writeHead(502, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ error: 'upstream_unreachable', service: target.prefix }));
+    } else {
+      res.destroy();
+    }
   });
   req.pipe(proxyReq);
 }
