@@ -5,9 +5,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.scents
+    # Host access is loopback-only; external traffic must go through nginx.
     ports:
-      - "8080:8080"
-      - "8443:8443"
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8443:8443"
     environment:
       SCENTS_API_TOKEN: ${SCENTS_API_TOKEN:-dev-token}
       SCENTS_DB_PATH: /app/data/scents.sqlite
@@ -23,7 +24,7 @@ services:
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
       OSINT_REAL_CONNECTORS: ${OSINT_REAL_CONNECTORS:-false}
       OSINT_CACHE_TTL: ${OSINT_CACHE_TTL:-300}
-      REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://default:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
@@ -52,8 +53,8 @@ services:
       context: .
       dockerfile: Dockerfile.wismo
     ports:
-      - "3000:3000"
-      - "3001:3001"
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:3001:3001"
     environment:
       NODE_ENV: production
       SCENTS_API_URL: http://scents-api:8080
@@ -85,13 +86,14 @@ services:
 
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
     volumes:
       - redis-data:/data
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 30s
       timeout: 5s
       retries: 3

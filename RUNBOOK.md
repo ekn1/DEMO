@@ -8,11 +8,11 @@
 - [ ] Set `SCENTS_API_TOKEN` to a strong secret
 - [ ] Configure `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` for live mode
 - [ ] Set `OSINT_REAL_CONNECTORS=true` and configure real API keys
-- [ ] Configure `REDIS_URL` for production Redis instance
+- [ ] Set `REDIS_PASSWORD` (required; used in `REDIS_URL`) for the production Redis instance
 
 ### Infrastructure
 - [ ] Provision server(s) with Docker and Docker Compose
-- [ ] Open ports: 80, 443, 8080, 8443, 3000, 3001
+- [ ] Open ports: 80, 443 only (8080, 8443, 3000, 3001 are bound to 127.0.0.1; Redis is not published)
 - [ ] Configure firewall rules
 - [ ] Set up DNS records
 - [ ] Configure SSL certificate auto-renewal (Let's Encrypt / cert-manager)
