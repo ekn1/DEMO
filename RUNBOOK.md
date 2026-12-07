@@ -61,6 +61,33 @@ docker compose -f docker-compose.prod.yml exec scents-api python -c "from api.db
 docker compose -f docker-compose.prod.yml exec scents-api python -c "from api.tenants import tenant_store; print(tenant_store.all())"
 ```
 
+### Pilot Tenant Token
+`scripts/pilot_deploy.sh` and `scripts/seed_pilot.sh` generate a random pilot tenant token
+(`secrets.token_urlsafe(32)`, role `merchant` by default; `PILOT_ROLE=admin` is refused) and print it
+**once**. Store it in a secret manager and hand it to the pilot customer over a private channel.
+Re-running the scripts keeps an existing token; pass `--rotate-token` to revoke all pilot-tenant
+tokens and issue a new one.
+
+#### Rotating the legacy `pilot-token` row
+Older deployments seeded the public literal `pilot-token` with the `admin` role. Both scripts now
+delete that row automatically. On any database deployed before this change, revoke it and issue a
+new token:
+
+```bash
+./scripts/pilot_deploy.sh --skip-db --rotate-token   # or: ./scripts/seed_pilot.sh --rotate-token
+
+# Or revoke it manually
+docker compose -f docker-compose.prod.yml exec -T scents-api python3 -c "
+import sqlite3; c = sqlite3.connect('/app/data/scents.sqlite')
+c.execute(\"DELETE FROM tenants WHERE token = 'pilot-token'\"); c.commit()"
+
+# Confirm the old token is rejected (expect 401)
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Authorization: Bearer pilot-token' http://localhost:8080/api/orders
+```
+
+Also audit `audit`/`usage` rows for `tenant_id = 'pilot-tenant'` for unexpected access made with the
+old token, and send the new token to pilot customers privately.
+
 ### Step 3: Verify Endpoints
 ```bash
 # API health

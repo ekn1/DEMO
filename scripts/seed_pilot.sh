@@ -3,7 +3,24 @@ set -euo pipefail
 
 # SCENTS/WISMO Pilot Seed Data Script
 # Populates the database with sample merchants, riders, orders, and incidents
-# Usage: ./scripts/seed_pilot.sh
+# Usage: ./scripts/seed_pilot.sh [--rotate-token]
+#
+# The pilot tenant API token is generated randomly and printed once; it is
+# never stored in this repository. Set PILOT_ROLE to override the pilot tenant
+# role (default: merchant; admin is refused).
+
+ROTATE_TOKEN=false
+for arg in "$@"; do
+    case $arg in
+        --rotate-token) ROTATE_TOKEN=true ;;
+    esac
+done
+PILOT_ROLE="${PILOT_ROLE:-merchant}"
+if [ "$PILOT_ROLE" = "admin" ]; then
+    echo "✗ PILOT_ROLE=admin is not allowed for the pilot tenant."
+    exit 1
+fi
+export ROTATE_TOKEN PILOT_ROLE
 
 echo "=== SCENTS/WISMO Pilot Seed Data ==="
 echo ""
@@ -21,6 +38,8 @@ echo ""
 
 # Seed data via Python
 cd /home/scents-iq-ltd7/scents && .venv/bin/python <<'PYEOF'
+import os
+import secrets
 import sqlite3
 import json
 import uuid
@@ -120,6 +139,12 @@ CREATE TABLE IF NOT EXISTS incidents (
 );
 """)
 
+# Revoke the legacy hardcoded token, and optionally every pilot-tenant token
+cur.execute("DELETE FROM tenants WHERE token = ?", ("pilot-token",))
+if os.environ.get("ROTATE_TOKEN") == "true":
+    cur.execute("DELETE FROM tenants WHERE tenant_id = ?", ("pilot-tenant",))
+conn.commit()
+
 # Check if seed data already exists
 existing = cur.execute("SELECT COUNT(*) as c FROM tenants WHERE tenant_id = 'pilot-tenant'").fetchone()
 if existing["c"] > 0:
@@ -130,10 +155,10 @@ if existing["c"] > 0:
 now = time.time()
 
 # Tenant
-tenant_token = "pilot-token"
+tenant_token = secrets.token_urlsafe(32)
 cur.execute(
     "INSERT OR REPLACE INTO tenants (token, tenant_id, role, visibility_tier, rate_limit_per_min, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-    (tenant_token, "pilot-tenant", "admin", "restricted", 200, now)
+    (tenant_token, "pilot-tenant", os.environ["PILOT_ROLE"], "restricted", 200, now)
 )
 
 # Merchants
@@ -208,13 +233,14 @@ print("  - 7 riders")
 print("  - 10 orders")
 print("  - 4 incidents")
 print("")
+print(f"  Tenant ID: pilot-tenant (role: {os.environ['PILOT_ROLE']})")
 print(f"  Pilot token: {tenant_token}")
-print(f"  Tenant ID: pilot-tenant")
+print("  (shown once — store it in a secret manager; it cannot be recovered)")
 print("")
 print("Next steps:")
-print("  1. Test API: curl -H 'Authorization: Bearer pilot-token' http://localhost:8080/api/merchants")
-print("  2. View orders: curl -H 'Authorization: Bearer pilot-token' http://localhost:8080/api/orders")
-print("  3. Check incidents: curl -H 'Authorization: Bearer pilot-token' http://localhost:8080/api/incidents")
+print("  1. Test API: curl -H \"Authorization: Bearer $PILOT_TOKEN\" http://localhost:8080/api/merchants")
+print("  2. View orders: curl -H \"Authorization: Bearer $PILOT_TOKEN\" http://localhost:8080/api/orders")
+print("  3. Check incidents: curl -H \"Authorization: Bearer $PILOT_TOKEN\" http://localhost:8080/api/incidents")
 PYEOF
 
 echo ""

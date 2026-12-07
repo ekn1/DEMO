@@ -71,7 +71,6 @@
 const BASE = '';
 async function api(path){ const r = await fetch(BASE + path); if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }
 async function reload(){
-  const token = 'pilot-token';
   try{
     const orders = await api('/api/orders');
     const incs = await api('/api/incidents');
