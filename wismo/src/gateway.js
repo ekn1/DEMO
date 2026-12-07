@@ -29,6 +29,31 @@ const UPSTREAM = {
   '/delphi':    { host: '127.0.0.1', port: 5025 },
 };
 
+// Rejects dot-segments, backslashes and encoded slashes, including
+// percent-encoded variants, so prefix rewrites cannot be escaped upstream.
+function isUnsafePath(rawPath) {
+  let p = rawPath;
+  for (let i = 0; i < 4; i++) {
+    if (p.includes('..') || p.includes('\\') || /%2f|%5c|%00/i.test(p)) return true;
+    let decoded;
+    try { decoded = decodeURIComponent(p); } catch { return true; }
+    if (decoded === p) return false;
+    p = decoded;
+  }
+  return true;
+}
+
+function parseRequestPath(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.startsWith('/') || rawUrl.startsWith('//')) return null;
+  const q = rawUrl.indexOf('?');
+  const rawPath = q === -1 ? rawUrl : rawUrl.slice(0, q);
+  if (isUnsafePath(rawPath)) return null;
+  let url;
+  try { url = new URL(rawUrl, 'http://x'); } catch { return null; }
+  if (url.host !== 'x' || isUnsafePath(url.pathname)) return null;
+  return { pathname: url.pathname, search: url.search };
+}
+
 function resolveUpstream(path) {
   // longest prefix match
   let best = null;
@@ -59,7 +84,7 @@ function proxy(req, res, target) {
   });
   proxyReq.on('error', () => {
     res.writeHead(502, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify({ error: 'upstream_unreachable', service: strip }));
+    res.end(JSON.stringify({ error: 'upstream_unreachable', service: target.prefix }));
   });
   req.pipe(proxyReq);
 }
@@ -76,7 +101,14 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (req.url === '/health' || req.url.startsWith('/health?')) {
+  const parsed = parseRequestPath(req.url);
+  if (!parsed) {
+    res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ error: 'invalid_path' }));
+    return;
+  }
+
+  if (parsed.pathname === '/health') {
     const checks = Object.entries(UPSTREAM).map(([k, v]) => ({ route: k, host: v.host, port: v.port }));
     const results = [];
     let pending = checks.length;
@@ -98,12 +130,13 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const target = resolveUpstream(req.url);
+  const target = resolveUpstream(parsed.pathname);
   if (!target) {
     res.writeHead(404, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify({ error: 'no_route', path: req.url }));
+    res.end(JSON.stringify({ error: 'no_route', path: parsed.pathname }));
     return;
   }
+  target.downstreamPath += parsed.search;
   proxy(req, res, target);
 });
 
