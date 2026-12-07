@@ -20,7 +20,7 @@ Thank you for joining our pilot program. This guide will help you get started wi
 
 ### Your Credentials
 - **Platform URL**: https://your-domain.com (or http://localhost:3000 for testing)
-- **Pilot Token**: `pilot-token`
+- **Pilot Token**: issued to you privately by the pilot team (never shared in email or docs). Keep it secret; ask support to rotate it if it is exposed.
 - **Role**: Admin / Merchant / Rider (varies by user)
 
 ### First Steps
@@ -62,12 +62,13 @@ Thank you for joining our pilot program. This guide will help you get started wi
 
 ```bash
 # List your orders
-curl -H "Authorization: Bearer pilot-token" \
+export PILOT_TOKEN="<your pilot token>"
+curl -H "Authorization: Bearer $PILOT_TOKEN" \
   http://localhost:8080/api/orders
 
 # Create a new order
 curl -X POST \
-  -H "Authorization: Bearer pilot-token" \
+  -H "Authorization: Bearer $PILOT_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"origin":"Nairobi CBD","destination":"Westlands","value":2500}' \
   http://localhost:8080/api/orders
